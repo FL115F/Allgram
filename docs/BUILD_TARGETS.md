@@ -2,29 +2,38 @@
 
 Allgram использует **Rust + Tauri v2**, что позволяет переиспользовать 100% логики `allgram-core`, `allgram-proxy`, `allgram-identity` и `allgram-adapters` на всех трёх целевых ОС.
 
-## Linux (`.AppImage`, `.deb`, `.rpm`)
+## Linux (отдельное окно `allgram-desktop`, `.AppImage`, `.deb`)
 
 ```bash
-# Зависимости Ubuntu / Debian
+# Системные зависимости Ubuntu / Debian (однократно)
 sudo apt update && sudo apt install -y \
   libwebkit2gtk-4.1-dev build-essential curl wget libssl-dev \
   libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
 
-# Сборка десктопного клиента и CLI
+# Быстрая сборка и запуск отдельного окна (встроенный UI без браузера):
+./run-linux.sh
+
+# Или вручную:
+npm install && npm run build
 cd rust
+cargo build --release --bin allgram-desktop --bin allgram
+./target/release/allgram-desktop
+
+# Сборка установочных пакетов .AppImage и .deb:
+cd rust/apps/allgram-tauri
 cargo tauri build --bundles appimage,deb
-cargo build --release -p allgram-cli
 ```
 
-## Windows (`.msi`, `.exe`)
+## Windows (отдельное окно `allgram-desktop.exe`, `.msi`)
 
 Требуются MSVC Build Tools (Visual Studio C++ workload) и WebView2 Runtime (предустановлен в Windows 10/11):
 
 ```powershell
 rustup target add x86_64-pc-windows-msvc
+npm install; npm run build
 cd rust
-cargo tauri build --bundles msi,nsis
-cargo build --release -p allgram-cli
+cargo build --release --bin allgram-desktop --bin allgram
+.\target\release\allgram-desktop.exe
 ```
 
 ## Android (`.apk`, `.aab`)

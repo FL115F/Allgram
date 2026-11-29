@@ -37,6 +37,11 @@ import {
   WorkspaceSection,
 } from './core/types';
 import { REPO_FILES } from './data/repoDocuments';
+import {
+  fetchNativeRuntimeInfo,
+  NativeRuntimeInfo,
+  syncProxyToNativeCore,
+} from './core/tauriBridge';
 
 const STORAGE_KEY = 'allgram_workspace_state_v1';
 
@@ -77,6 +82,13 @@ export default function App() {
   const [proxyPlatform, setProxyPlatform] = useState<Platform>('telegram');
   const [mergeModalMode, setMergeModalMode] = useState<'merge' | 'manage' | null>(null);
   const [cliLines, setCliLines] = useState<CliLine[]>(INITIAL_CLI_LINES);
+  const [nativeInfo, setNativeInfo] = useState<NativeRuntimeInfo | null>(null);
+
+  useEffect(() => {
+    void fetchNativeRuntimeInfo().then((info) => {
+      if (info) setNativeInfo(info);
+    });
+  }, []);
 
   useEffect(() => {
     try {
@@ -156,6 +168,7 @@ export default function App() {
         [platform]: nextConfig,
       },
     }));
+    void syncProxyToNativeCore(platform, nextConfig);
   };
 
   const handleExecuteCli = (command: string) => {
@@ -322,7 +335,9 @@ export default function App() {
             })}
           </ul>
           <p className="text-[11px] text-slate-400 pt-1 border-t border-slate-100">
-            Rust · Linux · Windows · Android
+            {nativeInfo
+              ? `Нативное окно · ${nativeInfo.os} (${nativeInfo.arch})`
+              : 'Rust · Linux · Windows · Android'}
           </p>
         </div>
       </aside>

@@ -7,6 +7,9 @@
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
     "preview": "vite preview",
+    "desktop:build": "npm run build && cd rust && cargo build --release --bin allgram-desktop --bin allgram",
+    "desktop:run": "npm run build && cd rust && cargo run --release --bin allgram-desktop",
+    "desktop:dev": "cd rust/apps/allgram-tauri && cargo tauri dev -- --no-default-features",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"
   },

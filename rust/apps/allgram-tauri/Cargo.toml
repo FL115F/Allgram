@@ -3,16 +3,30 @@ name = "allgram-tauri"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+default-run = "allgram-desktop"
+
+[[bin]]
+name = "allgram-desktop"
+path = "src/main.rs"
 
 [lib]
 name = "allgram_tauri_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+tauri = { version = "2", features = [] }
 tokio.workspace = true
 allgram-adapters = { path = "../../crates/allgram-adapters" }
 allgram-core = { path = "../../crates/allgram-core" }
 allgram-identity = { path = "../../crates/allgram-identity" }
 allgram-proxy = { path = "../../crates/allgram-proxy" }
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+

@@ -12,6 +12,8 @@ import identityLibRaw from '../../rust/crates/allgram-identity/src/lib.rs?raw';
 import adaptersLibRaw from '../../rust/crates/allgram-adapters/src/lib.rs?raw';
 import cliMainRaw from '../../rust/crates/allgram-cli/src/main.rs?raw';
 import tauriLibRaw from '../../rust/apps/allgram-tauri/src/lib.rs?raw';
+import tauriMainRaw from '../../rust/apps/allgram-tauri/src/main.rs?raw';
+import tauriConfRaw from '../../rust/apps/allgram-tauri/tauri.conf.json?raw';
 
 export interface RepoFileEntry {
   id: string;
@@ -147,7 +149,25 @@ export const REPO_FILES: RepoFileEntry[] = [
     title: 'allgram-tauri/src/lib.rs',
     category: 'rust',
     language: 'rust',
-    summary: 'Tauri v2 мост для графического клиента под Linux, Windows и Android',
+    summary: 'Tauri v2 Builder, нативное окно и IPC-команды для Linux, Windows и Android',
     content: tauriLibRaw,
+  },
+  {
+    id: 'rust-tauri-main',
+    path: 'rust/apps/allgram-tauri/src/main.rs',
+    title: 'allgram-tauri/src/main.rs',
+    category: 'rust',
+    language: 'rust',
+    summary: 'Точка входа десктопного бинарника allgram-desktop (отдельное окно ОС)',
+    content: tauriMainRaw,
+  },
+  {
+    id: 'rust-tauri-conf',
+    path: 'rust/apps/allgram-tauri/tauri.conf.json',
+    title: 'allgram-tauri/tauri.conf.json',
+    category: 'rust',
+    language: 'toml',
+    summary: 'Конфигурация нативного окна (1280x820), встроенного dist/ и пакетов сборки',
+    content: tauriConfRaw,
   },
 ];

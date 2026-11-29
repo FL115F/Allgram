@@ -37,13 +37,26 @@ docs/
 - Node.js `20+` (для фронтенда Tauri v2)
 - Для Android: Android SDK + NDK `r26+` и цели `aarch64-linux-android`, `armv7-linux-androideabi`
 
-### Сборка Rust Workspace и CLI
+### Запуск в отдельном нативном окне (Linux / Windows)
+
+Allgram собирается в **самостоятельное десктопное приложение** на Tauri v2 (`allgram-desktop`) со встроенным интерфейсом — браузер и веб-сервер не требуются:
 
 ```bash
-cd rust
-cargo build --workspace --release
+# 1. На Linux (Ubuntu/Debian) установите системные библиотеки WebKitGTK (однократно):
+sudo apt update && sudo apt install -y \
+  libwebkit2gtk-4.1-dev build-essential libssl-dev \
+  libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
 
-# Установка CLI-утилиты локально
+# 2. Сборка и мгновенный запуск отдельного окна Allgram:
+./run-linux.sh
+
+# Или вручную на Linux / Windows:
+npm install && npm run build
+cd rust
+cargo build --release --bin allgram-desktop --bin allgram
+./target/release/allgram-desktop   # открывает нативное окно Allgram
+
+# Установка CLI-утилиты:
 cargo install --path crates/allgram-cli
 allgram --help
 ```
