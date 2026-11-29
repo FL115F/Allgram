@@ -134,18 +134,20 @@ export function executeCliCommand(
     const rows = ALL_PLATFORMS.map((p) => {
       const proxy = state.proxies[p];
       const route = formatProxyRoute(proxy);
+      const activeAcc = (state.accounts[p] ?? []).find((a) => a.isActive);
+      const accLabel = activeAcc ? activeAcc.displayName : 'не авторизован';
       const count = state.identities.reduce(
         (acc, id) => acc + id.channels.filter((c) => c.platform === p).length,
         0
       );
-      return `  ${PLATFORM_META[p].label.padEnd(10)} | каналы: ${String(count).padEnd(2)} | маршрут: ${route}`;
+      return `  ${PLATFORM_META[p].label.padEnd(10)} | аккаунт: ${accLabel.padEnd(20)} | каналы: ${String(count).padEnd(2)} | маршрут: ${route}`;
     });
     return {
       nextState: state,
       kind: 'output',
       output: [
         `Allgram Daemon IPC: активен | Личностей: ${state.identities.length} | Сообщений: ${state.messages.length}`,
-        '----------------------------------------------------------------------',
+        '------------------------------------------------------------------------------------------',
         ...rows,
       ].join('\n'),
     };

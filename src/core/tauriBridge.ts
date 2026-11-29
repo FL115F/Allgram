@@ -1,4 +1,4 @@
-import { Platform, PlatformProxyConfig } from './types';
+import { Platform, PlatformAccount, PlatformProxyConfig } from './types';
 
 interface TauriInternals {
   invoke: <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
@@ -47,6 +47,25 @@ export async function syncProxyToNativeCore(
         password: cfg.password || null,
         mtproto_secret: cfg.mtprotoSecret || null,
         remote_dns: cfg.remoteDns,
+      },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function syncAccountToNativeCore(account: PlatformAccount): Promise<boolean> {
+  if (!isTauriDesktop()) return false;
+  try {
+    await window.__TAURI_INTERNALS__!.invoke<void>('save_platform_account', {
+      session: {
+        account_id: account.id,
+        platform: account.platform,
+        display_name: account.displayName,
+        identifier: account.identifier,
+        auth_method: account.authMethod,
+        is_active: account.isActive,
       },
     });
     return true;

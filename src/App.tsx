@@ -4,59 +4,72 @@
  */
 
 import { useEffect, useState } from 'react';
-import {
-  BookOpen,
-  Download,
-  GitMerge,
-  MessageSquare,
-  RotateCcw,
-  Shield,
-  Terminal,
-  Trash2,
-} from 'lucide-react';
+import { ArrowLeft, Download, GitMerge, Trash2 } from 'lucide-react';
+import { ChatSidebar } from './components/ChatSidebar';
 import { CliView } from './components/CliView';
-import { InboxView } from './components/InboxView';
+import { ConversationPane } from './components/ConversationPane';
 import { MergeIdentityModal } from './components/MergeIdentityModal';
-import { PlatformMark } from './components/PlatformMark';
-import { ProxyView } from './components/ProxyView';
+import {
+  PlatformSettingsTab,
+  PlatformSettingsView,
+} from './components/PlatformSettingsView';
 import { RustDocsView } from './components/RustDocsView';
 import { CLI_HELP_TEXT, executeCliCommand } from './core/cliEngine';
 import {
+  addPlatformAccount,
   generateProxyToml,
   mergeIdentities,
+  removePlatformAccount,
+  selectPlatformAccount,
   sendMessageToIdentity,
   unlinkChannelFromIdentity,
+  updatePlatformPreferences,
 } from './core/messengerLogic';
 import { createInitialState } from './core/seedData';
 import {
-  ALL_PLATFORMS,
+  fetchNativeRuntimeInfo,
+  NativeRuntimeInfo,
+  syncAccountToNativeCore,
+  syncProxyToNativeCore,
+} from './core/tauriBridge';
+import {
   AppState,
   CliLine,
+  PLATFORM_META,
   Platform,
+  PlatformAuthInput,
+  PlatformPreferences,
   PlatformProxyConfig,
   WorkspaceSection,
 } from './core/types';
 import { REPO_FILES } from './data/repoDocuments';
-import {
-  fetchNativeRuntimeInfo,
-  NativeRuntimeInfo,
-  syncProxyToNativeCore,
-} from './core/tauriBridge';
 
 const STORAGE_KEY = 'allgram_workspace_state_v1';
 
 function loadInitialState(): AppState {
-  if (typeof window === 'undefined') return createInitialState();
+  const fallback = createInitialState();
+  if (typeof window === 'undefined') return fallback;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialState();
-    const parsed = JSON.parse(raw) as AppState;
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<AppState>;
     if (!parsed || !Array.isArray(parsed.identities) || !parsed.proxies) {
-      return createInitialState();
+      return fallback;
     }
-    return parsed;
+    return {
+      ...fallback,
+      ...parsed,
+      accounts: {
+        ...fallback.accounts,
+        ...(parsed.accounts ?? {}),
+      },
+      preferences: {
+        ...fallback.preferences,
+        ...(parsed.preferences ?? {}),
+      },
+    };
   } catch {
-    return createInitialState();
+    return fallback;
   }
 }
 
@@ -69,17 +82,12 @@ const INITIAL_CLI_LINES: CliLine[] = [
   },
 ];
 
-const SECTION_META: Record<WorkspaceSection, { title: string; shortLabel: string }> = {
-  inbox: { title: 'Чаты и личности', shortLabel: 'Чаты' },
-  proxies: { title: 'Прокси по платформам', shortLabel: 'Прокси' },
-  cli: { title: 'CLI-терминал', shortLabel: 'CLI' },
-  docs: { title: 'Rust и GitHub-документация', shortLabel: 'Rust / Docs' },
-};
-
 export default function App() {
   const [state, setState] = useState<AppState>(() => loadInitialState());
   const [section, setSection] = useState<WorkspaceSection>('inbox');
-  const [proxyPlatform, setProxyPlatform] = useState<Platform>('telegram');
+  const [settingsPlatform, setSettingsPlatform] = useState<Platform>('telegram');
+  const [settingsTab, setSettingsTab] = useState<PlatformSettingsTab>('accounts');
+  const [mobileShowDetail, setMobileShowDetail] = useState(false);
   const [mergeModalMode, setMergeModalMode] = useState<'merge' | 'manage' | null>(null);
   const [cliLines, setCliLines] = useState<CliLine[]>(INITIAL_CLI_LINES);
   const [nativeInfo, setNativeInfo] = useState<NativeRuntimeInfo | null>(null);
@@ -101,8 +109,6 @@ export default function App() {
   const activeIdentity =
     state.identities.find((i) => i.id === state.selectedIdentityId) ?? state.identities[0] ?? null;
 
-  const totalUnread = state.identities.reduce((sum, id) => sum + id.unreadCount, 0);
-
   const handleSelectIdentity = (id: string) => {
     setState((prev) => ({
       ...prev,
@@ -111,6 +117,27 @@ export default function App() {
         item.id === id ? { ...item, unreadCount: 0 } : item
       ),
     }));
+    setSection('inbox');
+    setMobileShowDetail(true);
+  };
+
+  const handleOpenPlatformSettings = (
+    platform: Platform,
+    tab: PlatformSettingsTab = 'accounts'
+  ) => {
+    setSettingsPlatform(platform);
+    setSettingsTab(tab);
+    setSection('platform_settings');
+    setMobileShowDetail(true);
+  };
+
+  const handleOpenSection = (nextSection: WorkspaceSection) => {
+    setSection(nextSection);
+    if (nextSection === 'cli' || nextSection === 'docs' || nextSection === 'platform_settings') {
+      setMobileShowDetail(true);
+    } else {
+      setMobileShowDetail(false);
+    }
   };
 
   const handleSendMessage = (
@@ -118,16 +145,10 @@ export default function App() {
     platform: Platform,
     text: string
   ): string | null => {
-    let errorMsg: string | null = null;
-    setState((prev) => {
-      const res = sendMessageToIdentity(prev, identityId, platform, text);
-      if (res.error) {
-        errorMsg = res.error;
-        return prev;
-      }
-      return res.nextState;
-    });
-    return errorMsg;
+    const res = sendMessageToIdentity(state, identityId, platform, text);
+    if (res.error) return res.error;
+    setState(res.nextState);
+    return null;
   };
 
   const handleMergeIdentities = (
@@ -135,29 +156,41 @@ export default function App() {
     name: string,
     note: string
   ): string | null => {
-    let errorMsg: string | null = null;
-    setState((prev) => {
-      const res = mergeIdentities(prev, identityIds, name, note);
-      if (res.error) {
-        errorMsg = res.error;
-        return prev;
-      }
-      return res.nextState;
-    });
-    return errorMsg;
+    const res = mergeIdentities(state, identityIds, name, note);
+    if (res.error) return res.error;
+    setState(res.nextState);
+    return null;
   };
 
   const handleUnlinkChannel = (identityId: string, channelId: string): string | null => {
-    let errorMsg: string | null = null;
-    setState((prev) => {
-      const res = unlinkChannelFromIdentity(prev, identityId, channelId);
-      if (res.error) {
-        errorMsg = res.error;
-        return prev;
-      }
-      return res.nextState;
-    });
-    return errorMsg;
+    const res = unlinkChannelFromIdentity(state, identityId, channelId);
+    if (res.error) return res.error;
+    setState(res.nextState);
+    return null;
+  };
+
+  const handleAddAccount = (input: PlatformAuthInput): string | null => {
+    const res = addPlatformAccount(state, input);
+    if (res.error) return res.error;
+    setState(res.nextState);
+    const created = res.nextState.accounts[input.platform].find((acc) => acc.isActive);
+    if (created) {
+      void syncAccountToNativeCore(created);
+    }
+    return null;
+  };
+
+  const handleSelectAccount = (platform: Platform, accountId: string) => {
+    const nextState = selectPlatformAccount(state, platform, accountId);
+    setState(nextState);
+    const selected = nextState.accounts[platform].find((acc) => acc.id === accountId);
+    if (selected) {
+      void syncAccountToNativeCore(selected);
+    }
+  };
+
+  const handleRemoveAccount = (platform: Platform, accountId: string) => {
+    setState((prev) => removePlatformAccount(prev, platform, accountId));
   };
 
   const handleUpdateProxy = (platform: Platform, nextConfig: PlatformProxyConfig) => {
@@ -169,6 +202,13 @@ export default function App() {
       },
     }));
     void syncProxyToNativeCore(platform, nextConfig);
+  };
+
+  const handleUpdatePreferences = (
+    platform: Platform,
+    patch: Partial<PlatformPreferences>
+  ) => {
+    setState((prev) => updatePlatformPreferences(prev, platform, patch));
   };
 
   const handleExecuteCli = (command: string) => {
@@ -227,137 +267,54 @@ export default function App() {
     }
   };
 
-  const navItems: {
-    id: WorkspaceSection;
-    label: string;
-    shortLabel: string;
-    icon: typeof MessageSquare;
-    count?: number;
-  }[] = [
-    {
-      id: 'inbox',
-      label: 'Чаты и личности',
-      shortLabel: 'Чаты',
-      icon: MessageSquare,
-      count: totalUnread > 0 ? totalUnread : undefined,
-    },
-    { id: 'proxies', label: 'Прокси по платформам', shortLabel: 'Прокси', icon: Shield },
-    { id: 'cli', label: 'CLI-терминал', shortLabel: 'CLI', icon: Terminal },
-    { id: 'docs', label: 'Rust и GitHub', shortLabel: 'Rust / Docs', icon: BookOpen },
-  ];
+  const headerTitle =
+    section === 'inbox'
+      ? 'Чаты и личности'
+      : section === 'platform_settings'
+      ? `Настройки · ${PLATFORM_META[settingsPlatform].label}`
+      : section === 'cli'
+      ? 'CLI-терминал'
+      : 'Rust и GitHub-документация';
 
   return (
-    <div className="h-screen w-full flex flex-col md:flex-row bg-slate-50 text-slate-900 overflow-hidden">
-      {/* Desktop Sidebar Navigation (248px) */}
-      <aside
-        aria-label="Основная навигация"
-        className="hidden md:flex md:w-[248px] shrink-0 flex-col bg-white border-r border-slate-200"
+    <div className="h-screen w-full flex bg-slate-50 text-slate-900 overflow-hidden">
+      {/* Left Sidebar: Unified Identities/Chats List + Platform Settings Dock */}
+      <div
+        className={`${
+          mobileShowDetail ? 'hidden lg:flex' : 'flex'
+        } w-full lg:w-[348px] xl:w-[368px] shrink-0 h-full min-h-0`}
       >
-        <div className="h-14 px-5 flex items-center border-b border-slate-200">
-          <button
-            type="button"
-            onClick={() => setSection('inbox')}
-            className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
-            style={{ fontFamily: 'var(--font-display)' }}
-          >
-            Allgram
-          </button>
-        </div>
+        <ChatSidebar
+          state={state}
+          section={section}
+          activePlatformSettings={settingsPlatform}
+          nativeInfo={nativeInfo}
+          onSelectIdentity={handleSelectIdentity}
+          onOpenPlatformSettings={(platform) => handleOpenPlatformSettings(platform, 'accounts')}
+          onOpenSection={handleOpenSection}
+          onOpenMergeModal={() => setMergeModalMode('merge')}
+          onResetDemo={handleResetDemo}
+        />
+      </div>
 
-        <nav className="p-3 space-y-1 flex-1 overflow-y-auto">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = section === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setSection(item.id)}
-                aria-current={active ? 'page' : undefined}
-                className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
-                  active
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`}
-              >
-                <span className="inline-flex items-center gap-2.5 min-w-0">
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{item.label}</span>
-                </span>
-                {item.count !== undefined && (
-                  <span
-                    className={`text-xs font-mono tabular-nums ${
-                      active ? 'text-slate-300' : 'text-blue-700 font-semibold'
-                    }`}
-                  >
-                    {item.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Quiet per-platform active route overview */}
-        <div className="p-4 border-t border-slate-200 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Маршруты платформ</span>
+      {/* Right Main Pane: Active Chat / Platform Settings / CLI / Rust Docs */}
+      <div
+        className={`${
+          mobileShowDetail ? 'flex' : 'hidden lg:flex'
+        } flex-1 flex-col min-w-0 min-h-0`}
+      >
+        <header className="h-12 md:h-14 shrink-0 px-4 sm:px-6 bg-white border-b border-slate-200 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
-              onClick={handleResetDemo}
-              aria-label="Сбросить демо-данные"
-              title="Сбросить демо-данные"
-              className="p-1 text-slate-400 hover:text-slate-700 rounded transition-colors"
+              onClick={() => setMobileShowDetail(false)}
+              aria-label="Назад к списку чатов и платформ"
+              className="lg:hidden p-1.5 -ml-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg shrink-0"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <ArrowLeft className="w-4 h-4" />
             </button>
-          </div>
-          <ul className="space-y-1.5">
-            {ALL_PLATFORMS.map((p) => {
-              const cfg = state.proxies[p];
-              return (
-                <li key={p}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProxyPlatform(p);
-                      setSection('proxies');
-                    }}
-                    className="w-full flex items-center justify-between gap-2 text-xs py-1 text-left hover:text-blue-700 transition-colors"
-                  >
-                    <PlatformMark platform={p} size={13} showLabel className="text-slate-700" />
-                    <span className="font-mono text-[11px] text-slate-500 truncate max-w-[110px]">
-                      {cfg.enabled ? cfg.protocol : 'direct'}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          <p className="text-[11px] text-slate-400 pt-1 border-t border-slate-100">
-            {nativeInfo
-              ? `Нативное окно · ${nativeInfo.os} (${nativeInfo.arch})`
-              : 'Rust · Linux · Windows · Android'}
-          </p>
-        </div>
-      </aside>
-
-      {/* Main Content Shell */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-0">
-        {/* Top Workspace Header (compact 48px mobile / 56px desktop) */}
-        <header className="h-12 md:h-14 shrink-0 px-4 sm:px-6 bg-white border-b border-slate-200 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2 min-w-0 text-sm">
-            <span
-              className="md:hidden font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
-              style={{ fontFamily: 'var(--font-display)' }}
-            >
-              Allgram
-            </span>
-            <span className="md:hidden text-slate-300" aria-hidden="true">
-              /
-            </span>
             <h1 className="text-sm sm:text-base font-semibold text-slate-900 truncate">
-              {SECTION_META[section].title}
+              {headerTitle}
             </h1>
           </div>
 
@@ -372,7 +329,7 @@ export default function App() {
                 <span>Объединить чаты</span>
               </button>
             )}
-            {section === 'proxies' && (
+            {section === 'platform_settings' && (
               <button
                 type="button"
                 onClick={handleDownloadProxyToml}
@@ -405,26 +362,29 @@ export default function App() {
           </div>
         </header>
 
-        {/* Active Viewport */}
         <main className="flex-1 flex flex-col min-h-0 overflow-hidden">
           {section === 'inbox' && (
-            <InboxView
+            <ConversationPane
               state={state}
-              onSelectIdentity={handleSelectIdentity}
               onSendMessage={handleSendMessage}
-              onOpenMergeModal={(mode) => setMergeModalMode(mode)}
-              onGoToProxies={(platform) => {
-                setProxyPlatform(platform);
-                setSection('proxies');
-              }}
+              onOpenManageIdentity={() => setMergeModalMode('manage')}
+              onOpenPlatformSettings={handleOpenPlatformSettings}
             />
           )}
 
-          {section === 'proxies' && (
-            <ProxyView
+          {section === 'platform_settings' && (
+            <PlatformSettingsView
+              platform={settingsPlatform}
+              initialTab={settingsTab}
+              accounts={state.accounts}
               proxies={state.proxies}
-              initialPlatform={proxyPlatform}
+              preferences={state.preferences}
+              onSelectPlatform={(platform) => setSettingsPlatform(platform)}
+              onAddAccount={handleAddAccount}
+              onSelectAccount={handleSelectAccount}
+              onRemoveAccount={handleRemoveAccount}
               onUpdateProxy={handleUpdateProxy}
+              onUpdatePreferences={handleUpdatePreferences}
             />
           )}
 
@@ -432,31 +392,6 @@ export default function App() {
 
           {section === 'docs' && <RustDocsView />}
         </main>
-
-        {/* Mobile Bottom Navigation (56px; header 48px + nav 56px = 104px = 12.3% of 844px) */}
-        <nav
-          aria-label="Мобильная навигация"
-          className="md:hidden h-14 shrink-0 bg-white border-t border-slate-200 grid grid-cols-4"
-        >
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = section === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setSection(item.id)}
-                aria-current={active ? 'page' : undefined}
-                className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
-                  active ? 'text-blue-700' : 'text-slate-500'
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                <span className="whitespace-nowrap">{item.shortLabel}</span>
-              </button>
-            );
-          })}
-        </nav>
       </div>
 
       {/* Identity Merge & Manage Modal */}

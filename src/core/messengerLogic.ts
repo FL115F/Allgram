@@ -292,3 +292,163 @@ export function formatShortTime(iso: string): string {
   const mm = String(d.getMinutes()).padStart(2, '0');
   return `${hh}:${mm}`;
 }
+
+export function getActiveAccount(
+  state: AppState,
+  platform: Platform
+): import('./types').PlatformAccount | null {
+  const list = state.accounts[platform] ?? [];
+  return list.find((a) => a.isActive) ?? list[0] ?? null;
+}
+
+export function validateAuthIdentifier(platform: Platform, rawIdentifier: string): string | null {
+  const value = rawIdentifier.trim();
+  const digits = value.replace(/\D/g, '');
+  if (platform === 'telegram' || platform === 'whatsapp') {
+    if (digits.length < 7) {
+      return 'Введите номер телефона (например +7 999 123-45-67)';
+    }
+    return null;
+  }
+  if (platform === 'vk') {
+    if (value.length < 4) {
+      return 'Введите номер телефона или почту VK ID';
+    }
+    return null;
+  }
+  if (value.length < 4) {
+    return 'Введите email или номер телефона Discord';
+  }
+  return null;
+}
+
+export function addPlatformAccount(
+  state: AppState,
+  input: import('./types').PlatformAuthInput,
+  nowIso: string = new Date().toISOString()
+): {
+  nextState: AppState;
+  account?: import('./types').PlatformAccount;
+  error?: string;
+} {
+  const mode = input.mode ?? 'standard';
+  const meta = PLATFORM_META[input.platform];
+
+  let identifier = (input.identifier ?? '').trim();
+  const secretOrCode = (input.secretOrCode ?? '').trim();
+  let displayName = '';
+  let authMethod = '';
+
+  if (mode === 'qr') {
+    const suffix = Math.floor(1000 + Math.random() * 9000);
+    displayName = `${meta.label} · QR`;
+    identifier = `QR-устройство #${suffix}`;
+    authMethod = 'Вход по QR-коду (автоматическая сессия)';
+  } else {
+    const idError = validateAuthIdentifier(input.platform, identifier);
+    if (idError) {
+      return { nextState: state, error: idError };
+    }
+
+    if (input.platform === 'telegram') {
+      if (secretOrCode.length < 4) {
+        return { nextState: state, error: 'Введите код подтверждения из Telegram' };
+      }
+      displayName = identifier;
+      authMethod = 'По номеру телефона (ключи API встроены)';
+    } else if (input.platform === 'whatsapp') {
+      displayName = identifier;
+      authMethod = 'Привязка по номеру (код сопряжения)';
+    } else if (input.platform === 'vk') {
+      if (secretOrCode.length < 4) {
+        return { nextState: state, error: 'Введите код подтверждения VK ID' };
+      }
+      displayName = identifier;
+      authMethod = 'VK ID (токен получен автоматически)';
+    } else {
+      if (secretOrCode.length < 6) {
+        return { nextState: state, error: 'Введите пароль (минимум 6 символов)' };
+      }
+      displayName = identifier;
+      authMethod = 'Почта и пароль (авто-сессия)';
+    }
+  }
+
+  const newAccount: import('./types').PlatformAccount = {
+    id: `acc-${input.platform}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    platform: input.platform,
+    displayName,
+    identifier,
+    authMethod,
+    connectedAt: nowIso,
+    isActive: true,
+  };
+
+  const existing = (state.accounts[input.platform] ?? []).map((a) => ({
+    ...a,
+    isActive: false,
+  }));
+
+  return {
+    nextState: {
+      ...state,
+      accounts: {
+        ...state.accounts,
+        [input.platform]: [newAccount, ...existing],
+      },
+    },
+    account: newAccount,
+  };
+}
+
+export function selectPlatformAccount(
+  state: AppState,
+  platform: Platform,
+  accountId: string
+): AppState {
+  const list = state.accounts[platform] ?? [];
+  if (!list.some((a) => a.id === accountId)) return state;
+  return {
+    ...state,
+    accounts: {
+      ...state.accounts,
+      [platform]: list.map((a) => ({ ...a, isActive: a.id === accountId })),
+    },
+  };
+}
+
+export function removePlatformAccount(
+  state: AppState,
+  platform: Platform,
+  accountId: string
+): AppState {
+  const remaining = (state.accounts[platform] ?? []).filter((a) => a.id !== accountId);
+  if (remaining.length > 0 && !remaining.some((a) => a.isActive)) {
+    remaining[0] = { ...remaining[0], isActive: true };
+  }
+  return {
+    ...state,
+    accounts: {
+      ...state.accounts,
+      [platform]: remaining,
+    },
+  };
+}
+
+export function updatePlatformPreferences(
+  state: AppState,
+  platform: Platform,
+  patch: Partial<import('./types').PlatformPreferences>
+): AppState {
+  return {
+    ...state,
+    preferences: {
+      ...state.preferences,
+      [platform]: {
+        ...state.preferences[platform],
+        ...patch,
+      },
+    },
+  };
+}
+

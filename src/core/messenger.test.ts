@@ -2,11 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { executeCliCommand, tokenizeCli } from './cliEngine';
 import {
+  addPlatformAccount,
   generateProxyToml,
+  getActiveAccount,
   getMessagesForIdentity,
   mergeIdentities,
+  removePlatformAccount,
+  selectPlatformAccount,
   sendMessageToIdentity,
   unlinkChannelFromIdentity,
+  updatePlatformPreferences,
   validateProxyConfig,
 } from './messengerLogic';
 import { createInitialState } from './seedData';
@@ -136,3 +141,62 @@ test('sendMessageToIdentity prevents empty messages and unlinked platform sends'
   const unlinkedRes = sendMessageToIdentity(initial, 'id-alexey', 'whatsapp', 'Hello');
   assert.ok(unlinkedRes.error);
 });
+
+test('addPlatformAccount supports minimal phone-only and QR login without manual API keys', () => {
+  const initial = createInitialState();
+  const invalid = addPlatformAccount(initial, {
+    platform: 'telegram',
+    mode: 'standard',
+    identifier: '123',
+    secretOrCode: '',
+  });
+  assert.ok(invalid.error);
+
+  const validTg = addPlatformAccount(initial, {
+    platform: 'telegram',
+    mode: 'standard',
+    identifier: '+7 999 123-45-67',
+    secretOrCode: '48291',
+  });
+  assert.equal(validTg.error, undefined);
+  assert.equal(getActiveAccount(validTg.nextState, 'telegram')?.identifier, '+7 999 123-45-67');
+
+  const validWa = addPlatformAccount(validTg.nextState, {
+    platform: 'whatsapp',
+    mode: 'standard',
+    identifier: '+7 916 555-00-11',
+  });
+  assert.equal(validWa.error, undefined);
+  assert.equal(getActiveAccount(validWa.nextState, 'whatsapp')?.identifier, '+7 916 555-00-11');
+
+  const validQr = addPlatformAccount(validWa.nextState, {
+    platform: 'discord',
+    mode: 'qr',
+  });
+  assert.equal(validQr.error, undefined);
+  assert.match(getActiveAccount(validQr.nextState, 'discord')?.displayName ?? '', /QR/);
+});
+
+test('selectPlatformAccount and removePlatformAccount manage multi-account state cleanly', () => {
+  const initial = createInitialState();
+  const switched = selectPlatformAccount(initial, 'telegram', 'acc-tg-work');
+  assert.equal(getActiveAccount(switched, 'telegram')?.id, 'acc-tg-work');
+
+  const afterRemove = removePlatformAccount(switched, 'telegram', 'acc-tg-work');
+  assert.equal(getActiveAccount(afterRemove, 'telegram')?.id, 'acc-tg-main');
+  assert.equal(afterRemove.accounts.telegram.length, 1);
+});
+
+test('updatePlatformPreferences updates only target platform settings', () => {
+  const initial = createInitialState();
+  const next = updatePlatformPreferences(initial, 'discord', {
+    notificationsEnabled: false,
+    mediaAutoDownload: 'manual',
+    syncIntervalSec: 30,
+  });
+  assert.equal(next.preferences.discord.notificationsEnabled, false);
+  assert.equal(next.preferences.discord.mediaAutoDownload, 'manual');
+  assert.equal(next.preferences.discord.syncIntervalSec, 30);
+  assert.equal(next.preferences.telegram.notificationsEnabled, true);
+});
+

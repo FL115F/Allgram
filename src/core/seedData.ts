@@ -1,4 +1,95 @@
-import { AppState, Platform, PlatformProxyConfig } from './types';
+import {
+  AppState,
+  Platform,
+  PlatformAccount,
+  PlatformPreferences,
+  PlatformProxyConfig,
+} from './types';
+
+export const INITIAL_ACCOUNTS: Record<Platform, PlatformAccount[]> = {
+  telegram: [
+    {
+      id: 'acc-tg-main',
+      platform: 'telegram',
+      displayName: 'Основной Telegram',
+      identifier: '+7 915 240-11-08 · @dev_main',
+      authMethod: 'MTProto (Телефон + 2FA)',
+      connectedAt: '2026-11-28T10:15:00.000Z',
+      isActive: true,
+    },
+    {
+      id: 'acc-tg-work',
+      platform: 'telegram',
+      displayName: 'Рабочий Telegram',
+      identifier: '+7 926 880-42-19 · @dev_work',
+      authMethod: 'MTProto (QR-сессия)',
+      connectedAt: '2026-11-29T08:40:00.000Z',
+      isActive: false,
+    },
+  ],
+  discord: [
+    {
+      id: 'acc-dc-main',
+      platform: 'discord',
+      displayName: 'Основной Discord',
+      identifier: 'hell_dev#0115',
+      authMethod: 'Token / Gateway WSS',
+      connectedAt: '2026-11-27T19:00:00.000Z',
+      isActive: true,
+    },
+  ],
+  vk: [
+    {
+      id: 'acc-vk-main',
+      platform: 'vk',
+      displayName: 'Личный VK',
+      identifier: 'vk.com/id4829104',
+      authMethod: 'VK ID OAuth (Long Poll)',
+      connectedAt: '2026-11-26T14:20:00.000Z',
+      isActive: true,
+    },
+  ],
+  whatsapp: [],
+};
+
+export const INITIAL_PREFERENCES: Record<Platform, PlatformPreferences> = {
+  telegram: {
+    notificationsEnabled: true,
+    autoConnectOnStart: true,
+    sendReadReceipts: true,
+    showTypingStatus: true,
+    mediaAutoDownload: 'auto',
+    storeSessionInKeychain: true,
+    syncIntervalSec: 15,
+  },
+  discord: {
+    notificationsEnabled: true,
+    autoConnectOnStart: true,
+    sendReadReceipts: false,
+    showTypingStatus: true,
+    mediaAutoDownload: 'wifi_only',
+    storeSessionInKeychain: true,
+    syncIntervalSec: 10,
+  },
+  vk: {
+    notificationsEnabled: true,
+    autoConnectOnStart: true,
+    sendReadReceipts: true,
+    showTypingStatus: false,
+    mediaAutoDownload: 'wifi_only',
+    storeSessionInKeychain: true,
+    syncIntervalSec: 25,
+  },
+  whatsapp: {
+    notificationsEnabled: true,
+    autoConnectOnStart: false,
+    sendReadReceipts: true,
+    showTypingStatus: true,
+    mediaAutoDownload: 'manual',
+    storeSessionInKeychain: true,
+    syncIntervalSec: 20,
+  },
+};
 
 export const INITIAL_PROXIES: Record<Platform, PlatformProxyConfig> = {
   telegram: {
@@ -64,6 +155,8 @@ export function createInitialState(): AppState {
   return {
     selectedIdentityId: 'id-alexey',
     proxies: structuredClone(INITIAL_PROXIES),
+    accounts: structuredClone(INITIAL_ACCOUNTS),
+    preferences: structuredClone(INITIAL_PREFERENCES),
     identities: [
       {
         id: 'id-alexey',

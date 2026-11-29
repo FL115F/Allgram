@@ -57,14 +57,47 @@ export interface CliLine {
   timestamp: string;
 }
 
+export type MediaDownloadMode = 'auto' | 'wifi_only' | 'manual';
+
+export interface PlatformAccount {
+  id: string;
+  platform: Platform;
+  displayName: string;
+  identifier: string; // @username, phone, bot/user handle
+  authMethod: string;
+  connectedAt: string;
+  isActive: boolean;
+}
+
+export interface PlatformPreferences {
+  notificationsEnabled: boolean;
+  autoConnectOnStart: boolean;
+  sendReadReceipts: boolean;
+  showTypingStatus: boolean;
+  mediaAutoDownload: MediaDownloadMode;
+  storeSessionInKeychain: boolean;
+  syncIntervalSec: number;
+}
+
+export type PlatformAuthMode = 'standard' | 'qr';
+
+export interface PlatformAuthInput {
+  platform: Platform;
+  mode?: PlatformAuthMode;
+  identifier?: string; // phone or email depending on platform
+  secretOrCode?: string; // confirmation code or password
+}
+
 export interface AppState {
   identities: Identity[];
   messages: ChatMessage[];
   proxies: Record<Platform, PlatformProxyConfig>;
+  accounts: Record<Platform, PlatformAccount[]>;
+  preferences: Record<Platform, PlatformPreferences>;
   selectedIdentityId: string;
 }
 
-export type WorkspaceSection = 'inbox' | 'proxies' | 'cli' | 'docs';
+export type WorkspaceSection = 'inbox' | 'platform_settings' | 'cli' | 'docs';
 
 export const ALL_PLATFORMS: Platform[] = ['telegram', 'discord', 'vk', 'whatsapp'];
 
