@@ -1,0 +1,6 @@
+{
+  "name": "UniMesh",
+  "description": "Единый кроссплатформенный мессенджер на Rust (Telegram, Discord, VK, WhatsApp) с индивидуальными прокси, объединением личностей, CLI и открытой документацией.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

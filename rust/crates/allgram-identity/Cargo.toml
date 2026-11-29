@@ -1,0 +1,11 @@
+[package]
+name = "allgram-identity"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono.workspace = true
+serde.workspace = true
+uuid.workspace = true
+allgram-core = { path = "../allgram-core" }

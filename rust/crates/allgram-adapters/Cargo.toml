@@ -1,0 +1,14 @@
+[package]
+name = "allgram-adapters"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+reqwest.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+allgram-core = { path = "../allgram-core" }
+allgram-proxy = { path = "../allgram-proxy" }

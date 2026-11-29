@@ -1,0 +1,11 @@
+[package]
+name = "allgram-proxy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+reqwest.workspace = true
+serde.workspace = true
+toml.workspace = true
+allgram-core = { path = "../allgram-core" }
